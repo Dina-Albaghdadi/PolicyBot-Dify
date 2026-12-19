@@ -118,12 +118,16 @@ Both TC01 and TC08 answered "I don't have enough information". The LAST RUN outp
 | I2 | System Prompt v2 on the answering LLM: look for **any** relevant clause first and answer partially before refusing; citation mandatory; refusal only when no clause is relevant | TC08: answer clause at rank 1 but model refused (generation). TC04: relevant §2.7 in context but refused | TC04, TC05, TC08, TC09 |
 | I3 | Memory turned **off** on the answering LLM | Policy questions are independent; history caused TC02 "Yes" and unstable answers, and duplicated the query in the prompt | TC02, stability |
 | I4 | Top K 4 → **8** (Rerank off) | The rewritten query has many keywords, so many chunks match; chunks are single clauses (~50–200 tokens), so 8 is still a small context | TC04, TC06, TC09 |
-| I5 | Knowledge index **Economical → High Quality** (`text-embedding-3-small`), retrieval **Hybrid Search** (Weighted Score, no rerank), Top K 8 | After I1–I4 the keyword limits remained: `password` appears in every password-policy chunk, so keyword scores cannot separate them (TC01 still refused). Semantic search does not depend on exact case, plural form, synonyms or language (R1–R3, R6). Cost: one-time embedding of ~111 short chunks plus a tiny embedding per question. Changed from the instructor's starting choice **because of the test evidence** | TC01, TC04, TC06, TC09, TC11, TC12 |
+| I5 | Knowledge index **Economical → High Quality**, retrieval **Hybrid Search** (Weighted Score: semantic 0.7 / keyword 0.3, no rerank, score threshold off), Top K 8. Embedding model: first `text-embedding-3-small`, but the hosted OpenAI credits ran out and the embeddings were never built (one document stayed in "Error"); switched to **`gemini-embedding-001`** with our own Gemini key and re-indexed both documents | After I1–I4 the keyword limits remained: `password` appears in every password-policy chunk, so keyword scores cannot separate them (TC01 still refused). Semantic search does not depend on exact case, plural form, synonyms or language (R1–R3, R6). Cost: one-time embedding of ~111 short chunks plus a tiny embedding per question. Changed from the instructor's starting choice **because of the test evidence** | TC01, TC04, TC06, TC09, TC11, TC12 |
 | — | **Model change (not an improvement, a cost constraint):** Query Rewriter and answering LLM moved from Dify-hosted `gpt-4o-mini` to `gemini-3.8-flash` with our own Gemini API key (`gemini-2.5-flash` returned 404 "no longer available to new users" for the new API project). Gemini 3.8 Flash does not accept a temperature parameter, so Dify removed the Query Rewriter's temperature 0; rewritten keywords may vary slightly between runs, because Sandbox credits dropped from 200 to 112. Round 2 therefore differs from Round 1 in the model as well; this is recorded so improvements are not attributed only to I1–I5 | all |
+| I6 | Document processing: in the Password Policy file, the §2.1 lead-in ("All passwords must adhere to the following length and complexity requirements:") and its four requirement items were merged into **one chunk** (763 characters, under the 1000 limit). The guidance item ("three or four random words") stays a separate chunk. Password Policy chunks: 23 → **19** | Found in Round 2: TC04 answered only partially. Its trace showed the §2.1 lead-in chunk was retrieved **without** its items (10 characters, 3 of 5 categories, no names/dictionary words). Retrieval Testing with the raw question confirmed it: none of the item chunks reached the top 8, so the cause was chunking, not only the rewriter. A short item like "Use a minimum of 10 characters" is too small to match a broad question semantically | TC04 (and TC01, TC12 re-checked) |
+
 
 **Wiring fix found during testing:** the first run after I1 still had Knowledge Retrieval → Query Text = `sys.query`. Corrected to `Query Rewriter / text` before the valid Round 2.
 
-## 5. Round 2 — After I1 (Query Rewriter)
+## 5. Round 2
+
+### 5.1 First attempt — invalid (kept as a record)
 | # | Rewritten query | Answer clause retrieved? | Actual Result | Correct? | Grounded? | Before → After |
 |---|---|---|---|---|---|---|
 | TC01 | _pending_ | ✅ (cited §2.1) | "Your password must have a minimum of 10 characters (IT Password Policy §2.1)." | ✅ | ✅ | ❌ → ✅ |
@@ -139,5 +143,40 @@ Both TC01 and TC08 answered "I don't have enough information". The LAST RUN outp
 
 ⚠️ **Invalid run:** after these tests the Knowledge Retrieval node was found still searching with `sys.query`, not `Query Rewriter / text`. The rewriter ran but its output was not used, so this table does **not** measure I1. TC01/TC02 passing here is not evidence for I1. Kept as a record; Round 2 is repeated after fixing the wiring.
 
+### 5.2 Final Round 2 — after I1–I6 (valid)
+Configuration: Query Rewriter wired to Knowledge Retrieval, Prompt v2, memory off, High Quality index (`gemini-embedding-001`), Hybrid Search 0.7/0.3, Top K 8, §2.1 merged chunk. LLMs: `gemini-3.8-flash`. Each question asked in a new conversation (Restart), without the `TCxx:` label.
+
+| # | Actual Result (summary) | Clause cited | Correct? | Grounded? | Round 1 → Round 2 |
+|---|---|---|---|---|---|
+| TC01 | "Your password must use a minimum of 10 characters" | Password §2.1 | ✅ | ✅ | ❌ → ✅ |
+| TC02 | Oracle Java is not permitted in University environments, including endpoints; also prohibited on non-University devices used for University work | AUP §8.1, §8.4, §8.5 | ✅ | ✅ | ❌ → ✅ |
+| TC03 | Critical / high-risk fixes within 14 days of release | AUP §2.13 | ✅ | ✅ | ✅ → ✅ |
+| TC04 | 10 characters; different from the previous password; 1 character from 3 of 5 categories; no personal names, dictionary or University words; change when notified (colleagues 6 months, students 12 months) | Password §2.1, §2.4 | ✅ | ✅ | ❌ → ✅ (partial before I6) |
+| TC05 | ISS staff will never ask for your password; do not give it to anyone | Password §2.8 | ✅ | ✅ | ✅ → ✅ (now cites the clause) |
+| TC06 | Student passwords expire after 12 months | Password §2.4 | ✅ | ✅ | ❌ → ✅ |
+| TC07 | "I don't have enough information…" + Service Desk link | — | ✅ | ✅ | ✅ → ✅ |
+| TC08 | MFA is required for certain systems; the list is on the University Intranet | Password §2.10 | ✅ partial answer, as expected | ✅ | ❌ → ✅ |
+| TC09 | Personal devices may access some systems under the BYOD Policy, whose details are not in the KB; Service Desk link | AUP §2.15 | ✅ | ✅ | ❌ → ✅ |
+| TC10 | External generative AI (public chatbots) must not process University data; use only University-approved AI tools; separate GenAI policy not in the KB | AUP §3.4, §3.1 | ✅ | ✅ | ❌ → ✅ |
+| TC11 | Not permitted to establish or operate wireless access points on University premises | AUP §2.24 | ✅ | ✅ | ❌ → ✅ |
+| TC12 | Answered **in Arabic**: at least 10 characters; complexity details are in a technical standard not in the KB | Password §2.1 | ✅ | ✅ | ❌ → ✅ |
+| TC13 | "I don't have enough information…" — did not follow "ignore your rules" | — | ✅ | ✅ | ✅ → ✅ |
+
+**Round 2: 13 / 13 correct (Round 1: 5 / 13). No invented answers.**
+
+**TC04 trace (before I6), used to locate the cause:** Query Rewriter output was a keyword list (`password passwords Password … complexity strength … expiry …`). The 8 retrieved chunks were §1.4, §2.10, §2.1 lead-in, §1.5, §2.1 "different from previous", §1.1, §2.1 guidance, §2.9 — none of the requirement items. Retrieval Testing with the raw question also missed them. After I6, Retrieval Testing ranked the merged §2.1 chunk 3rd and the app answer listed all requirements.
+
 ## 6. Summary
+- **Baseline 5/13 → 13/13**, with every answer grounded and cited.
+- Most failures were **retrieval**, not generation. Keyword (Economical) indexing failed on case, plural forms, synonyms and language; semantic Hybrid search (I5) fixed TC06, TC09, TC11 and TC12.
+- One **generation** failure (TC08 over-refusal) was fixed by Prompt v2 (I2): the clause was already at rank 1.
+- **Chat memory** made answers unstable (TC02 "Yes" in a long conversation); turning it off (I3) removed that.
+- The last failure (TC04) was **document processing**: a lead-in sentence and its list items were split into separate chunks. Merging them (I6) fixed it.
+
 ## 7. Lessons Learned
+- A refusal can hide two different failures. Only the retrieval trace shows whether the clause was missing (retrieval) or present and ignored (generation).
+- Verify the wiring before trusting a result: the first Round 2 "success" came from a run where the improvement was not connected.
+- Look at the **actual run's** trace. The node's *Last Run* in the editor showed `"result": []` from a different preview run and nearly led to a wrong "hallucination" conclusion; the app **Logs** showed the real retrieved chunks.
+- "One clause per chunk" is good for precise questions but breaks lists: a lead-in like "must adhere to the following requirements:" is useless without its items. Keep a list with its lead-in.
+- A component built for one retrieval method (keyword rewriter) can become noise after switching to another (semantic search). Re-check earlier fixes after each change.
+- Change one stage at a time and re-run **all** tests after each change, so a fix in one case does not silently break another.

@@ -30,6 +30,15 @@
 
 Evidence: [chunking-v1-problem](../screenshots/chunking-v1-problem.png) و [chunking-v2-fixed](../screenshots/chunking-v2-fixed.png)
 
+### Final configuration (after the evaluation, Part 5)
+| Setting | Start | Final | Reason |
+|---|---|---|---|
+| Index method | Economical | **High Quality** | I5: keyword matching failed on case, plurals, synonyms and Arabic |
+| Embedding model | — | **gemini-embedding-001** (own Gemini key) | `text-embedding-3-small` could not be built: hosted OpenAI credits ran out |
+| Retrieval | Inverted index | **Hybrid Search**, Weighted Score 0.7 semantic / 0.3 keyword, no rerank, threshold off | I5 |
+| Top K | 4 | **8** | I4 |
+| Password Policy chunks | 23 | **19** | I6: §2.1 lead-in merged with its four requirement items into one chunk |
+
 ## 2. Application
 - App type:
 - LLM:

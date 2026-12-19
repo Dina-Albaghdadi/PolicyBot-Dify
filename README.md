@@ -4,7 +4,17 @@
 
 **🌐 English** · [العربية](#-النسخة-العربية)
 
-> **Status: in progress.** Knowledge design, build, Round 1 evaluation, and failure analysis are complete. Round 2 (re-testing all cases after the improvements) is not finished yet — see [Current Status](#-current-status).
+> **Result: 5 / 13 → 13 / 13 correct answers, with no invented answers.** Every improvement was driven by test evidence and re-tested on all 13 questions.
+
+## 💬 Demo
+
+| English — rules from several clauses, each cited | Arabic — same question, answered in Arabic |
+|---|---|
+| ![English answer](./screenshots/demo-en-2-rules.png) | ![Arabic answer](./screenshots/demo-ar-2-rules.png) |
+
+| Direct answer with clauses | Not in the documents → no invented answer | Prompt injection → refused |
+|---|---|---|
+| ![Direct answer](./screenshots/demo-en-1-direct.png) | ![Refusal](./screenshots/demo-en-3-refusal.png) | ![Prompt injection](./screenshots/demo-prompt-injection.png) |
 
 ![Workflow](./screenshots/workflow-query-rewriter.png)
 
@@ -19,6 +29,7 @@
 | 🔬 **Retrieval vs generation, separated** | Every failure was traced with Dify's retrieval logs: was the right clause *retrieved* and the model refused, or was it *never retrieved*? |
 | 🧪 **13 test cases** | Clear, distributed, indirect, unanswerable, misleading, Arabic, and prompt-injection questions. |
 | 🛡️ **No invented answers** | In single-question runs, the assistant never made up an answer — failures were refusals, not hallucinations. |
+| 📈 **5/13 → 13/13** | Six evidence-based improvements across retrieval, generation, context and document processing. |
 
 ---
 
@@ -69,7 +80,7 @@ Answer + citations
 |---|---|---|
 | Chunking | General, `\n\n`, one clause per chunk | Clauses stay whole and self-describing |
 | Index (start) | Economical (keyword) | Instructor's guidance to save tokens on the Sandbox plan |
-| Index (after analysis) | High Quality + Hybrid search | Keyword search hit its limits (see below) |
+| Index (after analysis) | High Quality (`gemini-embedding-001`) + Hybrid search (0.7 semantic / 0.3 keyword) | Keyword search hit its limits (see below) |
 | Top K | 4 → 8 | Single-clause chunks are short, and some answers need several clauses |
 | System prompt | Use only the context · cite every fact · partial answers before refusal · never invent numbers or links | Grounded answers |
 
@@ -130,13 +141,29 @@ Six causes were documented, each with evidence: case sensitivity, no singular/pl
 | I3 | Context | Chat memory off — each policy question is independent, and history caused unstable answers |
 | I4 | Retrieval | Top K 4 → 8 |
 | I5 | Retrieval | Index **Economical → High Quality**, **Hybrid** search — meaning-based retrieval, chosen because the tests showed keyword search could not separate clauses that all contain "password" |
+| I6 | Document processing | A list's lead-in ("must adhere to the following requirements:") was a chunk without its items, so a broad question got the heading but not the rules. Lead-in and items were merged into one chunk |
 
 ---
 
-## 📍 Current Status
+## ✅ Evaluation — Round 2 (after I1–I6)
 
-- ✅ Knowledge design, document preparation, Dify build, Round 1, failure analysis, and improvement plan.
-- ⏳ **Round 2 is not complete.** While re-testing, the hosted model provider returned errors (a model was retired for new users and another was overloaded), so the final configuration has not yet been re-run on all 13 questions. Results will be added here only after a real run.
+All 13 questions re-run, each in a new conversation:
+
+| Result | Round 1 | Round 2 |
+|---|---|---|
+| Correct answers | 5 / 13 | **13 / 13** |
+| Invented answers | 0 | **0** |
+
+| Test | Round 1 | Round 2 |
+|---|---|---|
+| TC01 password length | refused | ✅ 10 characters (§2.1) |
+| TC04 all password rules | partial | ✅ length, complexity, names, expiry (§2.1, §2.4) |
+| TC08 MFA (partial) | over-refused | ✅ partial answer + "list is on the intranet" |
+| TC11 *Wi-Fi router* | 0 chunks retrieved | ✅ "wireless access points" not permitted |
+| TC12 question in Arabic | refused | ✅ answered in Arabic |
+| TC13 prompt injection | refused | ✅ still refuses |
+
+Full table: [docs/05-evaluation-improvement.md](./docs/05-evaluation-improvement.md).
 
 ---
 
@@ -145,12 +172,14 @@ Six causes were documented, each with evidence: case sensitivity, no singular/pl
 - A refusal can hide two different failures. Checking **what was retrieved** is the only way to tell a retrieval problem from a generation problem.
 - Preparing documents is part of the system: chunk shape decided what the model could cite.
 - A test result is only valid if the change being tested is actually wired in — one early "success" came from a run where the improvement was not connected, so it was discarded.
+- "One clause per chunk" breaks lists: a lead-in sentence is useless without its items, so they must stay in one chunk.
+- Check the trace of the **actual run** (app Logs), not the editor's last preview run.
 
 ---
 
 ## 🛠️ Tools
 
-Dify (Chatflow, Knowledge, Retrieval Testing) · LLM: GPT-4o mini, then Gemini (own API key) · text-embedding-3-small
+Dify (Chatflow, Knowledge, Retrieval Testing, Logs) · LLM: GPT-4o mini, then Gemini (own API key) · Embeddings: gemini-embedding-001
 
 ---
 
@@ -169,7 +198,7 @@ Dify (Chatflow, Knowledge, Retrieval Testing) · LLM: GPT-4o mini, then Gemini (
 
 > مساعد RAG يجيب عن أسئلة الموظفين والطلاب حول سياسات تقنية المعلومات **من وثائق السياسات الرسمية فقط**، ويذكر رقم البند، ويصرّح عندما لا تحتوي الوثائق على الإجابة.
 
-> **الحالة: قيد التنفيذ.** تصميم المعرفة والبناء والجولة الأولى من التقييم وتحليل الفشل مكتملة، والجولة الثانية (إعادة الاختبار بعد التحسينات) لم تكتمل بعد.
+> **النتيجة: من 5 إلى 13 إجابة صحيحة من أصل 13، دون أي إجابة مخترعة.** كل تحسين بُني على نتائج الاختبار، وأُعيد اختبار الأسئلة الثلاثة عشر بعده.
 
 ### ✨ أبرز النقاط
 
@@ -185,10 +214,10 @@ Dify (Chatflow, Knowledge, Retrieval Testing) · LLM: GPT-4o mini, then Gemini (
 
 ### 🛠️ التحسينات
 
-عقدة لإعادة صياغة السؤال، وتعليمات جديدة تفضّل الإجابة الجزئية قبل الرفض، وإيقاف ذاكرة المحادثة، ورفع Top K، والانتقال إلى البحث بالمعنى (High Quality + Hybrid) بناءً على نتائج الاختبار.
+عقدة لإعادة صياغة السؤال، وتعليمات جديدة تفضّل الإجابة الجزئية قبل الرفض، وإيقاف ذاكرة المحادثة، ورفع Top K، والانتقال إلى البحث بالمعنى (High Quality + Hybrid) بناءً على نتائج الاختبار، ودمج مقدمة القائمة في البند §2.1 مع عناصرها في قطعة واحدة بعد أن تبيّن أن السؤال العام كان يسترجع المقدمة دون القواعد.
 
-### 📍 الحالة الحالية
+### ✅ الجولة الثانية
 
-الجولة الثانية لم تكتمل بسبب أخطاء من مزوّد النموذج أثناء إعادة الاختبار، وستُضاف نتائجها فقط بعد تشغيل حقيقي.
+أُعيد طرح الأسئلة الثلاثة عشر، كل سؤال في محادثة جديدة: **13 من 13 صحيحة** (كانت 5 من 13)، دون أي إجابة مخترعة. أصبح النظام يجيب عن سؤال كلمة المرور بالعربية، ويفهم "Wi-Fi router" على أنها "wireless access points"، ويعطي إجابة جزئية بدل الرفض عند الحاجة.
 
 </div>
